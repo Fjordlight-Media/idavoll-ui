@@ -121,7 +121,7 @@ export function CalendarDayDetails({
               ? [SOCIAL_ICONS[e.platform].name, e.time && formatTime(e.time), e.tentative ? "Scheduled" : null]
                   .filter(Boolean)
                   .join(" · ")
-              : [e.time && formatTime(e.time), category?.name].filter(Boolean).join(" · ") || "Your entry";
+              : [e.time && formatTime(e.time), category?.name, e.source].filter(Boolean).join(" · ") || "Your entry";
             const content = (
               <>
                 <EventIcon event={e} className="size-6 rounded-md" />
