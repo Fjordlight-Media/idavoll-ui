@@ -10,6 +10,14 @@ const events: CalendarEvent[] = [
   { id: "1", date: today, title: "Desk build #4", platform: "tiktok", time: "18:00" },
   { id: "2", date: today, title: "Desk build #4", platform: "youtube", time: "18:30" },
   { id: "3", date: today, title: "Batch-film the lamp repair", time: "10:00", category: "filming" },
+  {
+    id: "3b",
+    date: today,
+    title: "My 30-day recap",
+    icon: "sparkles",
+    source: "Planned by AI (Laptop)",
+    description: "Hook: what changed since day 1",
+  },
   { id: "4", date: today, title: "Call Mum", icon: "heart", color: "#db2777", description: "Ask about the workshop" },
 ];
 const markers: CalendarMarker[] = [

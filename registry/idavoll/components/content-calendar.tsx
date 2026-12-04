@@ -64,6 +64,8 @@ export interface CalendarEvent {
   category?: string;
   /** Faded, for drafts or plans that aren't confirmed. */
   tentative?: boolean;
+  /** Who or what added it, for the viewer's own events, e.g. "Planned by AI (Laptop)". Shown in day details. */
+  source?: string;
 }
 
 /** A viewer-defined kind of event, e.g. "Filming" or "Family", with its own color and icon. */
