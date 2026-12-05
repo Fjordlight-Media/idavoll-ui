@@ -9,8 +9,11 @@ import {
   type CalendarCategory,
   type CalendarEvent,
   type CalendarIconName,
+  CONTENT_STATUSES,
+  type ContentStatus,
   readableOn,
 } from "@/components/idavoll/content-calendar";
+import { SOCIAL_ICONS, SocialIcon, type SocialPlatform } from "@/components/idavoll/social-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 export interface CalendarColor {
@@ -59,6 +63,7 @@ const ICON_LABELS: Record<CalendarIconName, string> = {
   coffee: "Coffee",
   dumbbell: "Workout",
   leaf: "Leaf",
+  lightbulb: "Idea",
   moon: "Moon",
   sun: "Sun",
   flame: "Flame",
@@ -88,7 +93,18 @@ export interface CalendarEntryDialogProps {
   onCreateCategory?: (category: CalendarCategory) => void;
   /** Colors to offer. A "Custom" color picker is always added. Defaults to CALENDAR_COLORS. */
   colors?: CalendarColor[];
+  /**
+   * Show the content-planning fields: a status (idea to posted) and the platforms it's
+   * going to. An idea with no icon of its own gets a lightbulb.
+   */
+  planning?: boolean;
+  /** Platforms to offer when `planning`. Defaults to YouTube, TikTok, Instagram and Threads. */
+  platformOptions?: SocialPlatform[];
+  /** What a posted entry can link to (e.g. your videos), newest first. Shown when `planning` and not empty. */
+  links?: { id: string; label: string }[];
 }
+
+const DEFAULT_PLATFORMS: SocialPlatform[] = ["youtube", "tiktok", "instagram", "threads"];
 
 const NONE = "";
 const NEW = "__new";
@@ -110,11 +126,18 @@ export function CalendarEntryDialog({
   onDelete,
   onCreateCategory,
   colors = CALENDAR_COLORS,
+  planning = false,
+  platformOptions = DEFAULT_PLATFORMS,
+  links = [],
 }: CalendarEntryDialogProps) {
   const id = useId();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [status, setStatus] = useState<ContentStatus | "">("");
+  const [platforms, setPlatforms] = useState<SocialPlatform[]>([]);
+  const [link, setLink] = useState("");
   const [notes, setNotes] = useState("");
   const [category, setCategory] = useState(NONE);
   const [newCategory, setNewCategory] = useState("");
@@ -128,6 +151,10 @@ export function CalendarEntryDialog({
     setTitle(entry?.title ?? "");
     setDate(entry?.date ?? defaultDate);
     setTime(entry?.time ?? "");
+    setEndTime(entry?.endTime ?? "");
+    setStatus(entry?.status ?? "");
+    setPlatforms(entry?.platforms ?? []);
+    setLink(entry?.link ?? "");
     setNotes(entry?.description ?? "");
     setCategory(entry?.category ?? NONE);
     setNewCategory("");
@@ -136,7 +163,7 @@ export function CalendarEntryDialog({
   }, [open, entry, defaultDate]);
 
   const chosen = categories.find((c) => c.id === category);
-  const shownIcon = icon ?? chosen?.icon ?? "sparkles";
+  const shownIcon = icon ?? chosen?.icon ?? (status === "idea" ? "lightbulb" : "sparkles");
   const shownColor = color ?? chosen?.color ?? colors[0]?.value ?? "#475569";
 
   const submit = (event: FormEvent) => {
@@ -152,10 +179,19 @@ export function CalendarEntryDialog({
       title: title.trim(),
       date,
       time: time || undefined,
+      // An end time needs a start time and comes after it.
+      endTime: time && endTime > time ? endTime : undefined,
+      ...(planning
+        ? { status: status || undefined, platforms, link: status === "posted" && link ? link : undefined }
+        : { status: entry?.status, platforms: entry?.platforms, link: entry?.link }),
       description: notes.trim() || undefined,
       category: categoryId,
       // Only store an icon or color that differs from the category's, so editing the category updates the entry.
-      icon: usesCategory && shownIcon === chosen?.icon ? undefined : shownIcon,
+      // An idea keeps no icon of its own unless picked, so it shows a lightbulb only while it's an idea.
+      icon:
+        (usesCategory && shownIcon === chosen?.icon) || (!usesCategory && icon === undefined && status === "idea")
+          ? undefined
+          : shownIcon,
       color: usesCategory && shownColor === chosen?.color ? undefined : shownColor,
     });
     onOpenChange(false);
@@ -194,18 +230,101 @@ export function CalendarEntryDialog({
             />
           </div>
 
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-date`}>Date</Label>
+            <Input id={`${id}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor={`${id}-date`}>Date</Label>
-              <Input id={`${id}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-            </div>
-            <div className="space-y-2">
               <Label htmlFor={`${id}-time`}>
-                Time <span className="font-normal text-foreground/70">(optional)</span>
+                Starts <span className="font-normal text-foreground/70">(optional)</span>
               </Label>
               <Input id={`${id}-time`} type="time" value={time} onChange={(e) => setTime(e.target.value)} />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-end`}>
+                Ends <span className="font-normal text-foreground/70">(optional)</span>
+              </Label>
+              <Input
+                id={`${id}-end`}
+                type="time"
+                value={endTime}
+                min={time || undefined}
+                disabled={!time}
+                onChange={(e) => setEndTime(e.target.value)}
+                aria-describedby={`${id}-end-hint`}
+              />
+            </div>
+            <p id={`${id}-end-hint`} className="col-span-2 -mt-1 text-foreground/70 text-xs">
+              No times makes it an all-day entry.
+            </p>
           </div>
+
+          {planning && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor={`${id}-status`}>Content status</Label>
+                <select
+                  id={`${id}-status`}
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as ContentStatus | "")}
+                  className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+                >
+                  <option value="">Not content (an event or reminder)</option>
+                  {CONTENT_STATUSES.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {status && (
+                <fieldset className="space-y-2">
+                  <legend className="mb-2 font-medium text-sm">Platforms</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {platformOptions.map((p) => (
+                      <label key={p} className="relative">
+                        <input
+                          type="checkbox"
+                          checked={platforms.includes(p)}
+                          onChange={(e) =>
+                            setPlatforms((all) => (e.target.checked ? [...all, p] : all.filter((x) => x !== p)))
+                          }
+                          className="peer sr-only"
+                        />
+                        <span className="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm peer-checked:border-foreground peer-checked:bg-muted peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
+                          <SocialIcon platform={p} className="size-3.5" />
+                          {SOCIAL_ICONS[p].name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              {status === "posted" && links.length > 0 && (
+                <div className="space-y-2">
+                  <Label htmlFor={`${id}-link`}>
+                    It became <span className="font-normal text-foreground/70">(optional)</span>
+                  </Label>
+                  <select
+                    id={`${id}-link`}
+                    value={link}
+                    onChange={(e) => setLink(e.target.value)}
+                    className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+                  >
+                    <option value="">Not linked</option>
+                    {links.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </>
+          )}
 
           {(categories.length > 0 || onCreateCategory) && (
             <fieldset className="space-y-2">
@@ -274,12 +393,13 @@ export function CalendarEntryDialog({
             <Label htmlFor={`${id}-notes`}>
               Notes <span className="font-normal text-foreground/70">(optional)</span>
             </Label>
-            <Input
+            <Textarea
               id={`${id}-notes`}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Shown under the title in week and agenda views"
-              autoComplete="off"
+              placeholder="Details, links, an outline. The first lines show under the title in week and agenda views."
+              rows={4}
+              className="max-h-64"
             />
           </div>
 
