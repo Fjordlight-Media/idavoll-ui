@@ -6,6 +6,7 @@ import {
   type CalendarCategory,
   type CalendarEvent,
   type CalendarMarker,
+  contentStatusLabel,
   EventIcon,
   isEventHidden,
   MARKER_TONES,
@@ -13,7 +14,7 @@ import {
   markerKey,
   withCategory,
 } from "@/components/idavoll/content-calendar";
-import { SOCIAL_ICONS } from "@/components/idavoll/social-icon";
+import { SOCIAL_ICONS, SocialIcon } from "@/components/idavoll/social-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -121,15 +122,31 @@ export function CalendarDayDetails({
               ? [SOCIAL_ICONS[e.platform].name, e.time && formatTime(e.time), e.tentative ? "Scheduled" : null]
                   .filter(Boolean)
                   .join(" · ")
-              : [e.time && formatTime(e.time), category?.name, e.source].filter(Boolean).join(" · ") || "Your entry";
+              : [
+                  e.time && (e.endTime ? `${formatTime(e.time)}–${formatTime(e.endTime)}` : formatTime(e.time)),
+                  e.status && contentStatusLabel(e.status),
+                  category?.name,
+                  e.source,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Your entry";
             const content = (
               <>
                 <EventIcon event={e} className="size-6 rounded-md" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium [overflow-wrap:anywhere]">{e.title}</span>
-                  <span className="block text-foreground/70 text-xs [overflow-wrap:anywhere]">{detail}</span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-foreground/70 text-xs [overflow-wrap:anywhere]">
+                    {detail}
+                    {own && e.platforms && e.platforms.length > 0 && (
+                      <span className="inline-flex items-center gap-1">
+                        {e.platforms.map((p) => (
+                          <SocialIcon key={p} platform={p} className="size-3" />
+                        ))}
+                      </span>
+                    )}
+                  </span>
                   {e.description && (
-                    <span className="mt-0.5 line-clamp-2 block text-foreground/70 text-xs [overflow-wrap:anywhere]">
+                    <span className="mt-0.5 line-clamp-2 block whitespace-pre-line text-foreground/70 text-xs [overflow-wrap:anywhere]">
                       {e.description}
                     </span>
                   )}

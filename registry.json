@@ -1142,7 +1142,15 @@
       "title": "Calendar Entry Dialog",
       "description": "A form in a dialog for adding and editing the viewer's own calendar entries: title, date, optional time, category (or a new one made on the spot), icon (from CALENDAR_ICONS), color (preset swatches plus a custom color picker) and notes. Picking a category uses its icon and color unless the viewer picks their own; only overrides are saved, so editing a category updates its entries. Icon tiles pick black or white for contrast. Props: open, onOpenChange(open), entry? (edit this one; unset to add), defaultDate (\"YYYY-MM-DD\"), categories?, onSave(entry) (new entries get crypto.randomUUID()), onDelete?(id) (shows Delete when editing), onCreateCategory?(category) (shows \"New category\"), colors? ([{ name, value (hex) }], default CALENDAR_COLORS). Also exports CALENDAR_COLORS, CalendarIconPicker ({ value, onChange(icon), label? (\"Icon\") }: the icons as radio buttons) and CalendarColorPicker ({ value, onChange(color), colors?, label? (\"Color\") }: swatches plus a custom color).",
       "dependencies": ["lucide-react@1.70.0"],
-      "registryDependencies": ["button", "dialog", "input", "label", "@idavoll/content-calendar"],
+      "registryDependencies": [
+        "button",
+        "dialog",
+        "input",
+        "label",
+        "textarea",
+        "@idavoll/content-calendar",
+        "@idavoll/social-icon"
+      ],
       "files": [
         {
           "path": "registry/idavoll/components/calendar-entry-dialog.tsx",

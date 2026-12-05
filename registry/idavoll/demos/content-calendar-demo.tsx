@@ -149,6 +149,11 @@ export default function ContentCalendarDemo() {
         entry={editing.entry}
         defaultDate={editing.date ?? selected}
         categories={categories}
+        planning
+        links={[
+          { id: "v1", label: "Desk build #4" },
+          { id: "v2", label: "Lamp repair" },
+        ]}
         onCreateCategory={(c) => setCategories((list) => [...list, c])}
         onSave={(entry) => {
           setEntries((list) => [...list.filter((x) => x.id !== entry.id), entry]);

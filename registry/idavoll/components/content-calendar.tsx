@@ -19,6 +19,7 @@ import {
   Heart,
   Layers,
   Leaf,
+  Lightbulb,
   List,
   Mic,
   Moon,
@@ -66,6 +67,30 @@ export interface CalendarEvent {
   tentative?: boolean;
   /** Who or what added it, for the viewer's own events, e.g. "Planned by AI (Laptop)". Shown in day details. */
   source?: string;
+  /** When it ends, "HH:MM" (24-hour), same day as `time`. */
+  endTime?: string;
+  /** Where a piece of content is, from idea to posted. Unset for plain events. */
+  status?: ContentStatus;
+  /** Where the content is going (for the viewer's own events; `platform` is for posts). */
+  platforms?: SocialPlatform[];
+  /** Id of what it became once posted, from the dialog's `links`. */
+  link?: string;
+}
+
+/** The steps of a piece of content, in order. Map them to standard calendar statuses when exporting. */
+export const CONTENT_STATUSES = [
+  { value: "idea", label: "Idea" },
+  { value: "scripted", label: "Scripted" },
+  { value: "filmed", label: "Filmed" },
+  { value: "edited", label: "Edited" },
+  { value: "scheduled", label: "Scheduled" },
+  { value: "posted", label: "Posted" },
+] as const;
+export type ContentStatus = (typeof CONTENT_STATUSES)[number]["value"];
+
+/** The label of a content status, e.g. "Scripted". */
+export function contentStatusLabel(status: ContentStatus): string {
+  return CONTENT_STATUSES.find((s) => s.value === status)?.label ?? status;
 }
 
 /** A viewer-defined kind of event, e.g. "Filming" or "Family", with its own color and icon. */
@@ -94,6 +119,7 @@ export const CALENDAR_ICONS = {
   coffee: Coffee,
   dumbbell: Dumbbell,
   leaf: Leaf,
+  lightbulb: Lightbulb,
   moon: Moon,
   sun: Sun,
   flame: Flame,
@@ -315,7 +341,9 @@ export function EventIcon({ event, className }: { event: CalendarEvent; classNam
   if (event.platform) {
     return <SocialIcon platform={event.platform} variant="tile" className={cn("shrink-0", className)} />;
   }
-  const Icon = event.icon ? CALENDAR_ICONS[event.icon] : undefined;
+  // An idea with no icon of its own shows a lightbulb, until it moves on.
+  const name = event.icon ?? (event.status === "idea" ? "lightbulb" : undefined);
+  const Icon = name ? CALENDAR_ICONS[name] : undefined;
   if (!Icon) {
     return <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: eventColor(event) }} />;
   }
