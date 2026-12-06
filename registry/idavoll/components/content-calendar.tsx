@@ -956,7 +956,9 @@ export function ContentCalendar({
                     const isSelected = key === selected;
                     const extra = dayEvents.length - maxEvents;
                     return (
-                      <td key={key} className={cn("border p-0 align-top", fillHeight && "h-px")}>
+                      // h-px lets the button fill the whole row (percent heights need a set cell
+                      // height), so a tinted day reaches the bottom when a neighbour is taller.
+                      <td key={key} className="h-px border p-0 align-top">
                         <button
                           type="button"
                           data-date={key}
