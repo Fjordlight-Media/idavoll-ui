@@ -99,6 +99,25 @@ with no spaces, empty lists, zeros, huge numbers and bad dates. It fails on cras
 anything that makes the page scroll sideways, on clickable elements without the right
 cursor, and on accessibility problems.
 
+## Updating dependencies
+
+Versions are pinned exactly, so `pnpm update` alone moves nothing. For the regular minor
+and patch round: `pnpm update -r --latest '!typescript'`, then `pnpm check`, `pnpm test`
+and `pnpm build`. Do the app ([creator challenge tracker](https://github.com/Fjordlight-Media/idavolls-creator-challenge-tracker))
+in the same sitting; its `docs/TODO.md` keeps the full upgrade log and what's held back.
+
+When **Recharts** moves, check the charts in the gallery as well (`pnpm dev`):
+
+- Progress chart: sweep the mouse across it; the tooltip's day must follow the cursor
+  everywhere. Post dots are `ReferenceDot`s, not a `Scatter`, because Recharts picked the
+  hovered day from a Scatter's own points and the tooltip jumped to another day.
+- The demo's break between day 20 and 21 is a striped band; hovering reads Day 20, Break,
+  Day 21.
+- Long titles wrap inside tooltips (progress and video platform charts).
+
+Held back for their own branches: TypeScript 7 (a compiler rewrite) and pnpm 12. Leave
+`package-lock.json` out: this repo uses pnpm.
+
 ## License
 
 [MIT](LICENSE). Each component file starts with a short license header, so the notice
