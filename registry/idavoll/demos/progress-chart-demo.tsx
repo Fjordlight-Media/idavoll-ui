@@ -62,6 +62,8 @@ export default function ProgressChartDemo() {
             platforms={platforms}
             goal={25000}
             totalDays={90}
+            // One day off between day 20 and 21; its numbers sit inside the stripe.
+            breaks={[{ from: 20, to: 21 }]}
             today={37}
             milestones={[5000, 10000, 20000]}
             posts={posts}
