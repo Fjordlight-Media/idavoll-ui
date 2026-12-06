@@ -14,7 +14,9 @@ const random = () => {
 const grow = (startAt: number, perDay: number, missing: number[]) =>
   Array.from({ length: 37 }, (_, i) => i + 1)
     .filter((day) => !missing.includes(day))
-    .map((day) => ({ day, value: Math.round(startAt + perDay * day * (0.8 + random() * 0.4) + day ** 1.6) }));
+    .map((day) => ({ day, value: Math.round(startAt + perDay * day * (0.8 + random() * 0.4) + day ** 1.6) }))
+    // A break between day 20 and 21: its numbers sit halfway.
+    .flatMap((p) => (p.day === 20 ? [p, { day: 20.5, value: p.value + 1 }] : [p]));
 
 const platforms: ProgressSeries[] = [
   { platform: "tiktok", data: grow(900, 95, [12, 13]) },
@@ -22,7 +24,14 @@ const platforms: ProgressSeries[] = [
   { platform: "youtube", data: grow(300, 30, []) },
   { platform: "threads", data: grow(100, 12, [5, 6, 7]) },
 ];
-const titles = ["Desk build", "Lamp repair", "Workshop tour", "Tool review", "Q&A"];
+// Real titles run long; one is a hook-style sentence so the tooltip shows how it wraps.
+const titles = [
+  "I almost quit on day 12, and here's what kept me going when nothing was working",
+  "Lamp repair",
+  "Workshop tour",
+  "Tool review",
+  "Q&A",
+];
 const posts: ProgressPost[] = Array.from({ length: 14 }, (_, i) => {
   const platform = platforms[i % platforms.length]?.platform ?? "tiktok";
   return { id: `p${i}`, platform, day: 2 + i * 2.5, label: `${titles[i % titles.length]} #${i + 1}` };
