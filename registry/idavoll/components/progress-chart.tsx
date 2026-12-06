@@ -3,7 +3,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { CartesianGrid, ComposedChart, Line, ReferenceLine, Scatter, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
 import { formatCompact } from "@/components/idavoll/animated-number";
 import { SegmentedControl } from "@/components/idavoll/segmented-control";
 import { platformColor, SOCIAL_ICONS, type SocialPlatform } from "@/components/idavoll/social-icon";
@@ -202,6 +202,17 @@ function combine(series: ProgressSeries[]): ProgressPoint[] {
  * "How far you've come" or the "Whole challenge", switch between one combined line and one
  * per platform, and early on the axis counts hours instead of days.
  */
+/** Posts grouped by title, keeping each title's platforms in order. */
+function groupByTitle(posts: ProgressPost[]) {
+  const groups = new Map<string, { label: string; platforms: SocialPlatform[] }>();
+  for (const p of posts) {
+    const g = groups.get(p.label) ?? { label: p.label, platforms: [] };
+    if (!g.platforms.includes(p.platform)) g.platforms.push(p.platform);
+    groups.set(p.label, g);
+  }
+  return [...groups.values()];
+}
+
 export function ProgressChart({
   combined: combinedProp,
   platforms = [],
@@ -417,7 +428,7 @@ export function ProgressChart({
                 hourly ? Math.abs(d - label) <= 1 / 24 : Math.floor(d) === Math.floor(label);
               const posted = visiblePosts.filter((p) => near(p.day));
               return (
-                <div className="grid w-max min-w-44 max-w-64 gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs shadow-lg">
+                <div className="grid w-max min-w-44 max-w-64 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs shadow-lg">
                   <p className="font-medium">{dayLabel(label)}</p>
                   {lines.map((l) => {
                     const v = valueAt(l.points, label);
@@ -440,16 +451,26 @@ export function ProgressChart({
                   {posted.length > 0 && (
                     <div className="mt-1 border-t pt-1.5">
                       <p className="mb-1 text-foreground/70">{labels.postedThen}</p>
-                      {posted.slice(0, 4).map((p) => (
-                        <p key={p.id} className="flex items-center gap-1.5">
-                          <span
-                            aria-hidden
-                            className="size-2 shrink-0 rounded-full"
-                            style={{ background: platformColor(p.platform) }}
-                          />
-                          <span className="line-clamp-2 [overflow-wrap:anywhere]">{p.label}</span>
-                        </p>
-                      ))}
+                      {/* One line per title: the same video on three platforms shows once, with a dot each. */}
+                      {groupByTitle(posted)
+                        .slice(0, 4)
+                        .map((g) => (
+                          <p key={g.label} className="flex min-w-0 items-start gap-1.5">
+                            <span aria-hidden className="mt-1 flex shrink-0 gap-0.5">
+                              {g.platforms.map((pl) => (
+                                <span
+                                  key={pl}
+                                  className="size-2 rounded-full"
+                                  style={{ background: platformColor(pl) }}
+                                />
+                              ))}
+                            </span>
+                            <span className="sr-only">
+                              {g.platforms.map((pl) => SOCIAL_ICONS[pl].name).join(", ")}:{" "}
+                            </span>
+                            <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{g.label}</span>
+                          </p>
+                        ))}
                     </div>
                   )}
                 </div>
@@ -507,51 +528,53 @@ export function ProgressChart({
               isAnimationActive={false}
             />
           ))}
-          {[...postDots.entries()].map(([platform, dots]) => (
-            <Scatter
-              key={platform}
-              name={`${SOCIAL_ICONS[platform as SocialPlatform].name} ${labels.posts}`}
-              data={dots}
-              dataKey="y"
-              fill={platformColor(platform as SocialPlatform)}
-              isAnimationActive={false}
-              shape={(props: { cx?: number; cy?: number; payload?: { posts: ProgressPost[] } }) => {
-                const first = props.payload?.posts[0];
-                const dot = (
-                  <circle
-                    cx={props.cx}
-                    cy={props.cy}
-                    r={5.5}
-                    fill={platformColor(platform as SocialPlatform)}
-                    stroke="var(--background)"
-                    strokeWidth={2}
-                  />
-                );
-                if (!onSelectPost || !first) return dot;
-                const open = () => onSelectPost(first);
-                return (
-                  // biome-ignore lint/a11y/useSemanticElements: an SVG mark can't be a <button>; role and keys make it one.
-                  <g
-                    role="button"
-                    tabIndex={0}
-                    aria-label={labels.openPost
-                      .replace("{platform}", SOCIAL_ICONS[platform as SocialPlatform].name)
-                      .replace("{label}", first.label)}
-                    className="cursor-pointer outline-none [&:focus-visible_circle]:stroke-ring [&:focus-visible_circle]:stroke-[3]"
-                    onClick={open}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        open();
-                      }
-                    }}
-                  >
-                    {dot}
-                  </g>
-                );
-              }}
-            />
-          ))}
+          {/* Post dots are reference marks, not a Scatter: Recharts picks the hovered day from
+              a Scatter's own points, so the tooltip jumped to the wrong day beside a dot. */}
+          {[...postDots.entries()].flatMap(([platform, dots]) =>
+            dots.map((d) => (
+              <ReferenceDot
+                key={`${platform}-${d.day}`}
+                x={d.day}
+                y={d.y}
+                ifOverflow="discard"
+                shape={(props: { cx?: number; cy?: number }) => {
+                  const first = d.posts[0];
+                  const dot = (
+                    <circle
+                      cx={props.cx}
+                      cy={props.cy}
+                      r={5.5}
+                      fill={platformColor(platform as SocialPlatform)}
+                      stroke="var(--background)"
+                      strokeWidth={2}
+                    />
+                  );
+                  if (!onSelectPost || !first) return dot;
+                  const open = () => onSelectPost(first);
+                  return (
+                    // biome-ignore lint/a11y/useSemanticElements: an SVG mark can't be a <button>; role and keys make it one.
+                    <g
+                      role="button"
+                      tabIndex={0}
+                      aria-label={labels.openPost
+                        .replace("{platform}", SOCIAL_ICONS[platform as SocialPlatform].name)
+                        .replace("{label}", first.label)}
+                      className="cursor-pointer outline-none [&:focus-visible_circle]:stroke-ring [&:focus-visible_circle]:stroke-[3]"
+                      onClick={open}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          open();
+                        }
+                      }}
+                    >
+                      {dot}
+                    </g>
+                  );
+                }}
+              />
+            )),
+          )}
         </ComposedChart>
       </ChartContainer>
 

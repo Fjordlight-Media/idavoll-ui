@@ -10,7 +10,14 @@ const random = () => {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 };
-const names = ["Desk build", "Lamp repair", "Workshop tour", "Tool review", "Shelf in a day", "Q&A"];
+const names = [
+  "Late night post, but the systems I built this month are finally paying off",
+  "Lamp repair",
+  "Workshop tour",
+  "Tool review",
+  "Shelf in a day",
+  "Q&A",
+];
 const scale = (views: Partial<Record<SocialPlatform, number>>, f: number) =>
   Object.fromEntries(Object.entries(views).map(([p, v]) => [p, Math.round((v ?? 0) * f)]));
 
