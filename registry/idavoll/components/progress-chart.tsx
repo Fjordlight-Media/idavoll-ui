@@ -3,7 +3,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
 import { formatCompact } from "@/components/idavoll/animated-number";
 import { SegmentedControl } from "@/components/idavoll/segmented-control";
 import { platformColor, SOCIAL_ICONS, type SocialPlatform } from "@/components/idavoll/social-icon";
@@ -43,6 +43,12 @@ export interface ProgressPost {
 export type ProgressZoom = "progress" | "challenge";
 export type ProgressShow = "combined" | "platforms";
 
+/** A break: a stretch of the x axis between two challenge days. */
+export interface ProgressBreak {
+  from: number;
+  to: number;
+}
+
 const DEFAULT_LABELS = {
   zoom: "Chart range",
   progress: "How far you've come",
@@ -60,6 +66,8 @@ const DEFAULT_LABELS = {
   /** {value} is replaced with a number. */
   youToday: "You: {value}",
   postedThen: "Posted then",
+  /** A break in the challenge: the legend, and the tooltip for numbers taken on one. */
+  breakDay: "Break",
   /** {platform} and {label} are filled in. */
   openPost: "Open the {platform} post: {label}",
   /** {platform} is filled in. */
@@ -81,6 +89,17 @@ export interface ProgressChartProps {
   today?: number;
   /** Milestone values, drawn as faint lines when in range. */
   milestones?: number[];
+  /**
+   * Breaks in the challenge, drawn as striped bands. Each sits between the last day
+   * before it (`from`) and the first day after (`to`); numbers taken on a break day sit
+   * inside the band.
+   */
+  breaks?: ProgressBreak[];
+  /**
+   * How to name a day on the axis and in the tooltip, e.g. as a date. Defaults to
+   * "Day 12". Gets whole day numbers.
+   */
+  formatDay?: (day: number) => string;
   /** Posts to mark on the lines. */
   posts?: ProgressPost[];
   /** Called when a post dot is clicked or pressed. */
@@ -221,6 +240,8 @@ export function ProgressChart({
   totalDays = 90,
   today,
   milestones = [],
+  breaks = [],
+  formatDay,
   posts = [],
   onSelectPost,
   valueLabel = "Followers",
@@ -242,6 +263,8 @@ export function ProgressChart({
 }: ProgressChartProps) {
   const labels = { ...DEFAULT_LABELS, ...labelOverrides };
   const id = useId();
+  // SVG ids can't hold the colons React puts in useId values.
+  const stripesId = `breaks-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [zoom, setZoom] = useChoice(zoomProp, defaultZoom, onZoomChange, storageKey, "zoom");
   const [showPref, setShow] = useChoice(showProp, defaultShow, onShowChange, storageKey, "show");
   const [postsOn, setPostsOn] = useChoice(showPostsProp, defaultShowPosts, onShowPostsChange, storageKey, "posts");
@@ -327,11 +350,15 @@ export function ProgressChart({
   }
 
   const hourFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric" });
+  const inBreak = (d: number) => breaks.some((b) => d > b.from + 1e-9 && d < b.to - 1e-9);
   const dayLabel = (d: number) => {
-    if (!hourly) return `${labels.day} ${Math.floor(d + 1e-9)}`;
     const whole = Math.floor(d + 1e-9);
+    // Challenge-day charts: a break has no day number. With dates, name the date too.
+    if (inBreak(d)) return formatDay ? `${formatDay(Math.round(d))} · ${labels.breakDay}` : labels.breakDay;
+    const name = formatDay ? formatDay(whole) : `${labels.day} ${whole}`;
+    if (!hourly) return name;
     const hour = Math.round((d - whole) * 24) % 24;
-    return `${labels.day} ${whole}, ${hourFormat.format(new Date(2000, 0, 1, hour))}`;
+    return `${name}, ${hourFormat.format(new Date(2000, 0, 1, hour))}`;
   };
   const ticks = hourly
     ? (() => {
@@ -399,6 +426,24 @@ export function ProgressChart({
       <ChartContainer config={config} className={cn("aspect-auto h-80 w-full", chartClassName)}>
         <ComposedChart data={rows} margin={{ top: 12, right: 16, bottom: 0, left: 0 }} accessibilityLayer>
           <CartesianGrid vertical={false} />
+          {breaks.length > 0 && (
+            <defs>
+              <pattern id={stripesId} width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width={2} height={6} fill="var(--muted-foreground)" opacity={0.35} />
+              </pattern>
+            </defs>
+          )}
+          {breaks.map((b) => (
+            <ReferenceArea
+              key={`${b.from}-${b.to}`}
+              x1={b.from}
+              x2={b.to}
+              ifOverflow="hidden"
+              fill={`url(#${stripesId})`}
+              fillOpacity={1}
+              strokeOpacity={0}
+            />
+          ))}
           <XAxis
             dataKey="day"
             type="number"
@@ -590,6 +635,15 @@ export function ProgressChart({
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="w-4 border-foreground/50 border-t-2 border-dashed" />
             {labels.pace}
+          </span>
+        )}
+        {breaks.some((b) => b.to > xDomain[0] && b.from < xDomain[1]) && (
+          <span className="flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className="h-3 w-4 rounded-sm border border-foreground/20 bg-[repeating-linear-gradient(135deg,transparent_0_3px,color-mix(in_oklab,var(--muted-foreground)_45%,transparent)_3px_5px)]"
+            />
+            {labels.breakDay}
           </span>
         )}
         {postsOn &&
