@@ -111,8 +111,8 @@ When **Recharts** moves, check the charts in the gallery as well (`pnpm dev`):
 - Progress chart: sweep the mouse across it; the tooltip's day must follow the cursor
   everywhere. Post dots are `ReferenceDot`s, not a `Scatter`, because Recharts picked the
   hovered day from a Scatter's own points and the tooltip jumped to another day.
-- The demo's break between day 20 and 21 is a striped band; hovering reads Day 20, Break,
-  Day 21.
+- The demo's three days off are a striped band after Day 20; hovering reads the day and its
+  date ("Day 20 · Sep 20"), the date and Break on each day off, then Day 21, and the dashed pace line is flat across the band.
 - Long titles wrap inside tooltips (progress and video platform charts).
 
 Held back for their own branches: TypeScript 7 (a compiler rewrite) and pnpm 12. Leave

@@ -7,6 +7,7 @@ import { CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, Refere
 import { formatCompact } from "@/components/idavoll/animated-number";
 import { SegmentedControl } from "@/components/idavoll/segmented-control";
 import { platformColor, SOCIAL_ICONS, type SocialPlatform } from "@/components/idavoll/social-icon";
+import { type BreakBand, paceCorners, steadyPace } from "@/components/idavoll/steady-pace";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -43,11 +44,8 @@ export interface ProgressPost {
 export type ProgressZoom = "progress" | "challenge";
 export type ProgressShow = "combined" | "platforms";
 
-/** A break: a stretch of the x axis between two challenge days. */
-export interface ProgressBreak {
-  from: number;
-  to: number;
-}
+/** A break: the stretch of the x axis its days fill. Days 34 to 36 off are { from: 33.5, to: 36.5 }. */
+export type ProgressBreak = BreakBand;
 
 const DEFAULT_LABELS = {
   zoom: "Chart range",
@@ -83,16 +81,16 @@ export interface ProgressChartProps {
   goal?: number;
   /** Where the pace line starts. Defaults to the first combined value. */
   start?: number;
-  /** Challenge length in days. Defaults to 90. */
+  /** Days on the x axis, days off included. Defaults to 90. */
   totalDays?: number;
   /** Today's challenge day (fractional for the time). Draws a Today line. */
   today?: number;
   /** Milestone values, drawn as faint lines when in range. */
   milestones?: number[];
   /**
-   * Breaks in the challenge, drawn as striped bands. Each sits between the last day
-   * before it (`from`) and the first day after (`to`); numbers taken on a break day sit
-   * inside the band.
+   * Breaks in the challenge, drawn as striped bands over the days off. Every day keeps its
+   * place on the axis, each break covers its own days (half a day either side), and the
+   * steady-pace line stays flat until it ends.
    */
   breaks?: ProgressBreak[];
   /**
@@ -100,6 +98,8 @@ export interface ProgressChartProps {
    * "Day 12". Gets whole day numbers.
    */
   formatDay?: (day: number) => string;
+  /** The real date of a day, e.g. "Dec 4". Shown in the tooltip, for when the axis names days another way. */
+  formatDate?: (day: number) => string;
   /** Posts to mark on the lines. */
   posts?: ProgressPost[];
   /** Called when a post dot is clicked or pressed. */
@@ -242,6 +242,7 @@ export function ProgressChart({
   milestones = [],
   breaks = [],
   formatDay,
+  formatDate,
   posts = [],
   onSelectPost,
   valueLabel = "Followers",
@@ -316,18 +317,15 @@ export function ProgressChart({
   const whole = lines.every((l) => l.points.every((p) => Number.isInteger(p.value)));
   const show1 = (v: number) => formatValue(whole ? Math.round(v) : v);
 
-  // The steady pace: a straight line from the start on day 1 to the goal on the last day.
-  const paceAt = (day: number) =>
-    hasGoal
-      ? totalDays > 1
-        ? start + (((goal as number) - start) * (day - 1)) / (totalDays - 1)
-        : (goal as number)
-      : 0;
+  // The steady pace: from the start on day 1 to the goal on the last day, waiting during breaks.
+  const paceAt = (day: number) => (hasGoal ? steadyPace(day, { start, goal: goal as number, totalDays, breaks }) : 0);
+  const corners = hasGoal ? paceCorners(breaks).filter((d) => d > xDomain[0] && d < xDomain[1]) : [];
 
-  // Rows: every data point's day, plus the range edges so the pace line spans the chart.
-  const xs = [...new Set([...lines.flatMap((l) => l.points.map((p) => p.day)), xDomain[0], xDomain[1]])].sort(
-    (a, b) => a - b,
-  );
+  // Rows: every data point's day, plus the range edges and the pace line's corners, so it
+  // spans the chart and turns at each break, past or planned.
+  const xs = [
+    ...new Set([...lines.flatMap((l) => l.points.map((p) => p.day)), ...corners, xDomain[0], xDomain[1]]),
+  ].sort((a, b) => a - b);
   const rows = xs.map((day) => {
     const row: Record<string, number | null> = { day };
     for (const l of lines) row[l.key] = l.points.find((p) => p.day === day)?.value ?? null;
@@ -350,12 +348,18 @@ export function ProgressChart({
   }
 
   const hourFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric" });
-  const inBreak = (d: number) => breaks.some((b) => d > b.from + 1e-9 && d < b.to - 1e-9);
-  const dayLabel = (d: number) => {
+  // With hours on the axis, day 5 runs from 5 to 6 instead of sitting at 5.
+  const bands = hourly ? breaks.map((b) => ({ from: b.from + 0.5, to: b.to + 0.5 })) : breaks;
+  const inBreak = (d: number) => bands.some((b) => d >= b.from && d < b.to);
+  const dayLabel = (d: number, date?: (day: number) => string) => {
     const whole = Math.floor(d + 1e-9);
-    // Challenge-day charts: a break has no day number. With dates, name the date too.
-    if (inBreak(d)) return formatDay ? `${formatDay(Math.round(d))} · ${labels.breakDay}` : labels.breakDay;
-    const name = formatDay ? formatDay(whole) : `${labels.day} ${whole}`;
+    // A break day has no challenge day number, so without names for days it's just a break.
+    if (inBreak(d)) {
+      const nameOff = date ?? formatDay;
+      return nameOff ? `${nameOff(hourly ? whole : Math.round(d))} · ${labels.breakDay}` : labels.breakDay;
+    }
+    const day = formatDay ? formatDay(whole) : `${labels.day} ${whole}`;
+    const name = date ? `${day} · ${date(whole)}` : day;
     if (!hourly) return name;
     const hour = Math.round((d - whole) * 24) % 24;
     return `${name}, ${hourFormat.format(new Date(2000, 0, 1, hour))}`;
@@ -433,7 +437,7 @@ export function ProgressChart({
               </pattern>
             </defs>
           )}
-          {breaks.map((b) => (
+          {bands.map((b) => (
             <ReferenceArea
               key={`${b.from}-${b.to}`}
               x1={b.from}
@@ -452,7 +456,7 @@ export function ProgressChart({
             ticks={ticks}
             tickLine={false}
             axisLine={false}
-            tickFormatter={dayLabel}
+            tickFormatter={(d: number) => dayLabel(d)}
             minTickGap={16}
           />
           <YAxis
@@ -474,7 +478,7 @@ export function ProgressChart({
               const posted = visiblePosts.filter((p) => near(p.day));
               return (
                 <div className="grid w-max min-w-44 max-w-64 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs shadow-lg">
-                  <p className="font-medium">{dayLabel(label)}</p>
+                  <p className="font-medium">{dayLabel(label, formatDate)}</p>
                   {lines.map((l) => {
                     const v = valueAt(l.points, label);
                     return v === undefined ? null : (
@@ -637,7 +641,7 @@ export function ProgressChart({
             {labels.pace}
           </span>
         )}
-        {breaks.some((b) => b.to > xDomain[0] && b.from < xDomain[1]) && (
+        {bands.some((b) => b.to > xDomain[0] && b.from < xDomain[1]) && (
           <span className="flex items-center gap-1.5">
             <span
               aria-hidden
