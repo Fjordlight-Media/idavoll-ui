@@ -75,6 +75,12 @@ export interface CalendarEvent {
   platforms?: SocialPlatform[];
   /** Id of what it became once posted, from the dialog's `links`. */
   link?: string;
+  /**
+   * Same value on events that are one piece of content, e.g. a video's id when it was
+   * posted to several platforms. On the same day they show as one item with every
+   * platform's icon. Events without a group always show on their own.
+   */
+  group?: string;
 }
 
 /** The steps of a piece of content, in order. Map them to standard calendar statuses when exporting. */
@@ -235,7 +241,10 @@ export interface ContentCalendarProps {
    * space and week days grow. Defaults to false.
    */
   fillHeight?: boolean;
-  /** Makes events in week and agenda views clickable, e.g. to edit the viewer's own entries. */
+  /**
+   * Makes events in week and agenda views clickable, e.g. to edit the viewer's own entries.
+   * Events combined by `group` are one button, which passes the first of them.
+   */
   onEventClick?: (event: CalendarEvent) => void;
   /** Which view to show, when you control it. */
   view?: CalendarView;
@@ -261,7 +270,7 @@ export interface ContentCalendarProps {
   today?: string;
   /** 0 for Sunday, 1 for Monday. Defaults to 1. */
   weekStartsOn?: 0 | 1;
-  /** Most events listed in a month-view day before "+2 more". Defaults to 3. */
+  /** Most events listed in a month-view day before "+2 more". A combined `group` counts as one. Defaults to 3. */
   maxEvents?: number;
   /** Small text beside a day's date, e.g. the challenge day number. */
   dayLabel?: (date: string) => ReactNode;
@@ -359,6 +368,70 @@ export function EventIcon({ event, className }: { event: CalendarEvent; classNam
   );
 }
 
+/** One thing to show on a day: a single event, or a day's events that share a `group`. */
+export interface CombinedEvent {
+  /** The first event (the earliest, if the list is in time order). Gives the title and time. */
+  lead: CalendarEvent;
+  /** Every event in it, `lead` included. */
+  events: CalendarEvent[];
+}
+
+/** Joins one day's events that share a `group`, keeping the list's order. */
+export function combineEvents(events: CalendarEvent[]): CombinedEvent[] {
+  const combined: CombinedEvent[] = [];
+  const byGroup = new Map<string, CombinedEvent>();
+  for (const e of events) {
+    const found = e.group ? byGroup.get(e.group) : undefined;
+    if (found) {
+      found.events.push(e);
+      continue;
+    }
+    const item = { lead: e, events: [e] };
+    combined.push(item);
+    if (e.group) byGroup.set(e.group, item);
+  }
+  return combined;
+}
+
+/** The platforms of a combined event, each once. */
+const platformsOf = (item: CombinedEvent) => [
+  ...new Set(item.events.map((e) => e.platform).filter((p): p is SocialPlatform => !!p)),
+];
+
+/** A combined event's icons: one per platform, or the event's own icon. */
+export function EventIcons({ item, className }: { item: CombinedEvent; className?: string }) {
+  const platforms = platformsOf(item);
+  if (platforms.length < 2) return <EventIcon event={item.lead} className={className} />;
+  return (
+    <span className="flex shrink-0 flex-wrap items-center gap-0.5">
+      {platforms.map((p, i) => (
+        <span key={p} className="flex">
+          {i > 0 && <span className="sr-only">, </span>}
+          <SocialIcon platform={p} variant="tile" className={cn("shrink-0", className)} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Whether every event in it has the same time, so one time can stand for all of them. */
+export const sharesTime = (item: CombinedEvent) => item.events.every((e) => e.time === item.lead.time);
+
+/**
+ * One line on where a combined event went, e.g. "YouTube 12.4K views · TikTok 3.1K views".
+ * Times are included only when the platforms' times differ.
+ */
+export function combinedSummary(item: CombinedEvent, formatTime: (time: string) => string) {
+  const withTimes = !sharesTime(item);
+  return item.events
+    .map((e) =>
+      [e.platform ? SOCIAL_ICONS[e.platform].name : e.title, withTimes && e.time && formatTime(e.time), e.description]
+        .filter(Boolean)
+        .join(" "),
+    )
+    .join(" · ");
+}
+
 /** A light wash of the event's own color, for the viewer's entries. */
 const tint = (e: CalendarEvent) =>
   !e.platform && e.color ? { background: `color-mix(in oklab, ${e.color} 14%, transparent)` } : undefined;
@@ -431,18 +504,21 @@ function MarkerTag({
 
 /** A full event row for week and agenda views. */
 function EventRow({
-  event,
+  item,
   formatTime,
   onClick,
   hideTime,
 }: {
-  event: CalendarEvent;
+  item: CombinedEvent;
   formatTime: (time: string) => string;
   onClick?: (event: CalendarEvent) => void;
   /** Leave the time out, when it's already shown beside the row. */
   hideTime?: boolean;
 }) {
   const Tag = onClick ? "button" : "div";
+  const event = item.lead;
+  const combined = item.events.length > 1;
+  const showTime = event.time && !hideTime && sharesTime(item);
   return (
     <Tag
       {...(onClick ? { type: "button" as const, onClick: () => onClick(event) } : {})}
@@ -450,16 +526,21 @@ function EventRow({
       className={cn(
         "flex w-full items-start gap-2 rounded-md border bg-card p-2 text-left text-xs",
         onClick && "transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-ring",
-        event.tentative && "border-dashed bg-transparent",
+        item.events.every((e) => e.tentative) && "border-dashed bg-transparent",
       )}
     >
-      <EventIcon event={event} className="mt-px size-4" />
+      {!combined && <EventIcon event={event} className="mt-px size-4" />}
       <div className="min-w-0 flex-1 space-y-0.5">
+        {combined && <EventIcons item={item} className="size-4" />}
         <p className="line-clamp-2 break-words font-medium text-sm leading-snug">{event.title}</p>
-        {((event.time && !hideTime) || event.description || event.platform) && (
+        {(showTime || event.description || event.platform || combined) && (
           <p className="flex flex-wrap gap-x-2 text-foreground/70">
-            {event.time && !hideTime && <span className="tabular-nums">{formatTime(event.time)}</span>}
-            <span>{event.description ?? (event.platform && SOCIAL_ICONS[event.platform].name)}</span>
+            {showTime && event.time && <span className="tabular-nums">{formatTime(event.time)}</span>}
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {combined
+                ? combinedSummary(item, formatTime)
+                : (event.description ?? (event.platform && SOCIAL_ICONS[event.platform].name))}
+            </span>
           </p>
         )}
       </div>
@@ -954,7 +1035,8 @@ export function ContentCalendar({
                     const dayEvents = byDay.get(key) ?? [];
                     const dayMarkers = markersByDay.get(key) ?? [];
                     const isSelected = key === selected;
-                    const extra = dayEvents.length - maxEvents;
+                    const items = combineEvents(dayEvents);
+                    const extra = items.length - maxEvents;
                     return (
                       // h-px lets the button fill the whole row (percent heights need a set cell
                       // height), so a tinted day reaches the bottom when a neighbour is taller.
@@ -1018,35 +1100,55 @@ export function ContentCalendar({
 
                           {dayEvents.length > 0 && (
                             <>
-                              {/* Narrow: one dot per event. */}
-                              <span aria-hidden className="flex flex-wrap gap-0.5 px-1 @lg:hidden">
-                                {dayEvents.slice(0, 4).map((e) => (
+                              {/* Narrow: one dot per item, in the main color when it's on several platforms. */}
+                              <span aria-hidden className="flex flex-wrap items-center gap-0.5 px-0.5 @lg:hidden">
+                                {items.slice(0, items.length > 4 ? 3 : 4).map((item) => (
                                   <span
-                                    key={e.id}
-                                    className={cn("size-1.5 rounded-full", e.tentative && "opacity-40")}
-                                    style={{ background: eventColor(e) }}
+                                    key={item.lead.id}
+                                    className={cn(
+                                      "size-1.5 rounded-full",
+                                      item.events.every((e) => e.tentative) && "opacity-40",
+                                    )}
+                                    style={{
+                                      background:
+                                        platformsOf(item).length > 1 ? "var(--primary)" : eventColor(item.lead),
+                                    }}
                                   />
                                 ))}
-                              </span>
-                              {/* Wide: a chip per event. */}
-                              <span className="hidden w-full flex-col gap-0.5 @lg:flex">
-                                {dayEvents.slice(0, extra > 0 ? maxEvents - 1 : maxEvents).map((e) => (
-                                  <span
-                                    key={e.id}
-                                    style={tint(e)}
-                                    className={cn(
-                                      "flex items-center gap-1 rounded-sm bg-muted px-1 py-0.5 text-xs",
-                                      e.tentative && "border border-dashed bg-transparent text-foreground/70",
-                                    )}
-                                  >
-                                    <span className="sr-only">, </span>
-                                    <EventIcon event={e} className="size-3.5" />
-                                    <span className="truncate">
-                                      {e.platform && <span className="sr-only">: </span>}
-                                      {e.title}
-                                    </span>
+                                {items.length > 4 && (
+                                  <span className="text-[0.65rem] text-foreground/70 leading-none">
+                                    +{items.length - 3}
                                   </span>
-                                ))}
+                                )}
+                              </span>
+                              {/* Wide: a chip per item. */}
+                              <span className="hidden w-full flex-col gap-0.5 @lg:flex">
+                                {items.slice(0, extra > 0 ? maxEvents - 1 : maxEvents).map((item) => {
+                                  const several = platformsOf(item).length > 1;
+                                  return (
+                                    <span
+                                      key={item.lead.id}
+                                      style={tint(item.lead)}
+                                      className={cn(
+                                        "flex min-w-0 gap-1 rounded-sm bg-muted px-1 py-0.5 text-xs",
+                                        // Several icons sit under the title, which keeps its full
+                                        // width, until the days are wide enough for one line.
+                                        several
+                                          ? "flex-col-reverse gap-0.5 @[90rem]:flex-row @[90rem]:items-center @[90rem]:gap-1"
+                                          : "items-center",
+                                        item.events.every((e) => e.tentative) &&
+                                          "border border-dashed bg-transparent text-foreground/70",
+                                      )}
+                                    >
+                                      <span className="sr-only">, </span>
+                                      <EventIcons item={item} className="size-3.5" />
+                                      <span className="min-w-0 truncate">
+                                        {item.lead.platform && <span className="sr-only">: </span>}
+                                        {item.lead.title}
+                                      </span>
+                                    </span>
+                                  );
+                                })}
                                 {extra > 0 && (
                                   <span className="px-1 text-foreground/70 text-xs">
                                     <span className="sr-only">, </span>+{extra + 1} more
@@ -1105,9 +1207,9 @@ export function ContentCalendar({
                     ))}
                     {dayEvents.length ? (
                       <ul className="grid gap-1">
-                        {dayEvents.map((e) => (
-                          <li key={e.id}>
-                            <EventRow event={e} formatTime={formatTime} onClick={onEventClick} />
+                        {combineEvents(dayEvents).map((item) => (
+                          <li key={item.lead.id}>
+                            <EventRow item={item} formatTime={formatTime} onClick={onEventClick} />
                           </li>
                         ))}
                       </ul>
@@ -1153,12 +1255,16 @@ export function ContentCalendar({
                       <ul className="min-w-0 space-y-1.5">
                         {[
                           ...(markersByDay.get(key) ?? []).map((m) => ({ kind: "marker" as const, time: m.time, m })),
-                          ...(byDay.get(key) ?? []).map((e) => ({ kind: "event" as const, time: e.time, e })),
+                          ...combineEvents(byDay.get(key) ?? []).map((c) => ({
+                            kind: "event" as const,
+                            time: c.lead.time,
+                            c,
+                          })),
                         ]
                           .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""))
                           .map((item) => (
                             <li
-                              key={item.kind === "event" ? item.e.id : `${item.m.name}${item.m.time}`}
+                              key={item.kind === "event" ? item.c.lead.id : `${item.m.name}${item.m.time}`}
                               className="flex items-start gap-3"
                             >
                               <span className="w-16 shrink-0 pt-2 text-right text-foreground/70 text-xs tabular-nums">
@@ -1166,7 +1272,7 @@ export function ContentCalendar({
                               </span>
                               <div className="min-w-0 flex-1">
                                 {item.kind === "event" ? (
-                                  <EventRow event={item.e} formatTime={formatTime} onClick={onEventClick} hideTime />
+                                  <EventRow item={item.c} formatTime={formatTime} onClick={onEventClick} hideTime />
                                 ) : (
                                   <MarkerTag marker={item.m} className="py-1.5 text-sm" />
                                 )}

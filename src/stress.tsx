@@ -273,6 +273,15 @@ export function StressPage() {
                 title: `Post ${i}`,
                 platform: ALL[i],
               })),
+              ...ALL.map((platform, i) => ({
+                id: `g${i}`,
+                group: "video",
+                date: today,
+                title: LONG,
+                platform,
+                time: `1${i % 10}:00`,
+                description: UNBROKEN,
+              })),
             ]}
             markers={[{ date: today, name: LONG, group: "Holidays", tone: "amber" as const }]}
             categories={[{ id: "c", name: NAME, color: "#fde047", icon: "sun" as const }]}
@@ -287,6 +296,7 @@ export function StressPage() {
               { id: "1", date: today, title: LONG, platform: "youtube", time: "09:00", description: UNBROKEN },
               { id: "2", date: today, title: UNBROKEN, category: "c", time: "25:99" },
               { id: "3", date: today, title: HANDLE, icon: "heart", color: "#fde047" },
+              ...ALL.map((platform, i) => ({ id: `g${i}`, group: "video", date: today, title: LONG, platform })),
             ]}
             markers={[{ date: today, name: LONG, description: UNBROKEN, group: "Holidays", tone: "amber" as const }]}
             categories={[{ id: "c", name: `${"Long".repeat(15)}`, color: "#fde047", icon: "sun" as const }]}

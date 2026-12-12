@@ -36,9 +36,25 @@ const rotation: SocialPlatform[] = ["tiktok", "instagram", "youtube", "tiktok", 
 const restDays = new Set([7, 14, 22, 29, 36]);
 const times = ["07:30", "12:00", "18:00", "20:30"];
 
+const crossPosts: SocialPlatform[] = ["youtube", "tiktok", "instagram", "threads"];
+const views = (seed: number) => `${((seed % 480) / 10 + 1).toFixed(1)}K views`;
+
 const events: CalendarEvent[] = Array.from({ length: TODAY_DAY + 7 }, (_, i) => i + 1).flatMap((day) => {
   if (restDays.has(day)) return [];
-  const count = day % 3 === 0 ? 2 : day % 8 === 0 ? 4 : 1;
+  // Every fourth day's video went to all four platforms: a shared `group` makes them one item.
+  if (day % 4 === 0) {
+    return crossPosts.map((platform, n) => ({
+      id: `${day}-${n}`,
+      group: `video-${day}`,
+      date: dayToDate(day),
+      title: `${topics[day % topics.length]} #${Math.ceil(day / 6)}`,
+      platform,
+      time: "12:00",
+      description: day > TODAY_DAY ? undefined : views(day * 7919 + n * 104729),
+      tentative: day > TODAY_DAY,
+    }));
+  }
+  const count = day % 3 === 0 ? 2 : 1;
   return Array.from({ length: count }, (_, n) => ({
     id: `${day}-${n}`,
     date: dayToDate(day),
@@ -46,7 +62,7 @@ const events: CalendarEvent[] = Array.from({ length: TODAY_DAY + 7 }, (_, i) => 
     platform: rotation[(day + n) % rotation.length],
     time: times[(day + n * 2) % times.length],
     // Scheduled posts get the dashed style (explained by the key), not a repeated word.
-    description: day > TODAY_DAY ? undefined : `${(((day * 7919 + n * 104729) % 480) / 10 + 1).toFixed(1)}K views`,
+    description: day > TODAY_DAY ? undefined : views(day * 7919 + n * 104729),
     tentative: day > TODAY_DAY,
   }));
 });

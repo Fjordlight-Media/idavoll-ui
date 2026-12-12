@@ -6,12 +6,16 @@ import {
   type CalendarCategory,
   type CalendarEvent,
   type CalendarMarker,
+  combinedSummary,
+  combineEvents,
   contentStatusLabel,
   EventIcon,
+  EventIcons,
   isEventHidden,
   MARKER_TONES,
   MarkerIcon,
   markerKey,
+  sharesTime,
   withCategory,
 } from "@/components/idavoll/content-calendar";
 import { SOCIAL_ICONS, SocialIcon } from "@/components/idavoll/social-icon";
@@ -31,7 +35,7 @@ export interface CalendarDayDetailsProps {
   hidden?: string[];
   /** Small text under the date, e.g. "Challenge day 12". */
   dayLabel?: (date: string) => ReactNode;
-  /** Makes each event a button: posts open, the viewer's own entries show a pencil to edit. */
+  /** Makes each event a button: posts open, the viewer's own entries show a pencil to edit. Events combined by `group` pass the first. */
   onEventClick?: (event: CalendarEvent) => void;
   /** Shows an "Add to this day" button. */
   onAddEvent?: (date: string) => void;
@@ -115,26 +119,41 @@ export function CalendarDayDetails({
 
       {dayEvents.length > 0 ? (
         <ul className="-mx-2 space-y-0.5">
-          {dayEvents.map((e) => {
+          {combineEvents(dayEvents).map((item) => {
+            const e = item.lead;
+            const combined = item.events.length > 1;
             const category = e.category ? categoryById.get(e.category) : undefined;
             const own = !e.platform;
-            const detail = e.platform
-              ? [SOCIAL_ICONS[e.platform].name, e.time && formatTime(e.time), e.tentative ? "Scheduled" : null]
-                  .filter(Boolean)
-                  .join(" · ")
-              : [
-                  e.time && (e.endTime ? `${formatTime(e.time)}–${formatTime(e.endTime)}` : formatTime(e.time)),
-                  e.status && contentStatusLabel(e.status),
-                  category?.name,
-                  e.source,
+            const detail = combined
+              ? [
+                  e.time && sharesTime(item) && formatTime(e.time),
+                  combinedSummary(item, formatTime),
+                  item.events.every((x) => x.tentative) ? "Scheduled" : null,
                 ]
                   .filter(Boolean)
-                  .join(" · ") || "Your entry";
+                  .join(" · ")
+              : e.platform
+                ? [SOCIAL_ICONS[e.platform].name, e.time && formatTime(e.time), e.tentative ? "Scheduled" : null]
+                    .filter(Boolean)
+                    .join(" · ")
+                : [
+                    e.time && (e.endTime ? `${formatTime(e.time)}–${formatTime(e.endTime)}` : formatTime(e.time)),
+                    e.status && contentStatusLabel(e.status),
+                    category?.name,
+                    e.source,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Your entry";
             const content = (
               <>
-                <EventIcon event={e} className="size-6 rounded-md" />
+                {!combined && <EventIcon event={e} className="size-6 rounded-md" />}
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium [overflow-wrap:anywhere]">{e.title}</span>
+                  {combined && (
+                    <span className="my-1 block">
+                      <EventIcons item={item} className="size-5" />
+                    </span>
+                  )}
                   <span className="flex flex-wrap items-center gap-x-1.5 text-foreground/70 text-xs [overflow-wrap:anywhere]">
                     {detail}
                     {own && e.platforms && e.platforms.length > 0 && (
@@ -145,7 +164,7 @@ export function CalendarDayDetails({
                       </span>
                     )}
                   </span>
-                  {e.description && (
+                  {!combined && e.description && (
                     <span className="mt-0.5 line-clamp-2 block whitespace-pre-line text-foreground/70 text-xs [overflow-wrap:anywhere]">
                       {e.description}
                     </span>
