@@ -232,7 +232,7 @@ export interface ContentCalendarProps {
   addLabel?: string;
   /** Name of the filter button and panel. Defaults to "Calendars". */
   filterLabel?: string;
-  /** Explains the dashed style of tentative events in a small key under the calendar. Defaults to "Scheduled". */
+  /** Explains the dashed style of tentative events in a small key under the calendar, shown when one is in view. Defaults to "Scheduled". */
   tentativeLabel?: string;
   /** Label for untimed items in the agenda's time column. Defaults to "All day". */
   allDayLabel?: string;
@@ -901,7 +901,11 @@ export function ContentCalendar({
         })),
     });
   }
-  const hasTentative = [...byDay.values()].some((list) => list.some((e) => e.tentative));
+  // The key for tentative events appears only when one is in the days on screen.
+  const daysOnScreen = view === "month" ? weeks.flat() : view === "week" ? weekDays : agendaWindow;
+  const hasTentative = daysOnScreen.some((key) =>
+    combineEvents(byDay.get(key) ?? []).some((item) => item.events.every((e) => e.tentative)),
+  );
 
   return (
     <div className={cn("@container space-y-3", fillHeight && "flex h-full flex-col", className)}>
@@ -1289,7 +1293,17 @@ export function ContentCalendar({
       </div>
       {hasTentative && (
         <p className="flex items-center gap-2 text-foreground/70 text-xs">
-          <span aria-hidden className="inline-block h-3 w-5 rounded-sm border border-foreground/40 border-dashed" />
+          {/* Narrow months show tentative events as faded dots, everything else as dashed outlines. */}
+          {view === "month" && (
+            <span aria-hidden className="size-1.5 rounded-full bg-foreground opacity-40 @lg:hidden" />
+          )}
+          <span
+            aria-hidden
+            className={cn(
+              "h-3 w-5 rounded-sm border border-foreground/40 border-dashed",
+              view === "month" ? "hidden @lg:inline-block" : "inline-block",
+            )}
+          />
           {tentativeLabel}
         </p>
       )}
