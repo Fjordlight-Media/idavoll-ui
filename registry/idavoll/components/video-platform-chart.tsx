@@ -34,6 +34,8 @@ export interface VideoViews {
   label: string;
   /** Challenge day it was posted. Bars are ordered by day. */
   day: number;
+  /** The date it was posted, as you'd show it ("Dec 4"). Added to the tooltip. */
+  date?: string;
   /** Total views so far, per platform. */
   views: Partial<Record<SocialPlatform, number>>;
   /** Views when the video was 48 hours and 7 days old, per platform. */
@@ -106,7 +108,7 @@ export function VideoPlatformChart({
   };
   const rows = shown.map((v) => {
     const values = valuesFor(v);
-    const row: Record<string, number | string | null> = { id: v.id, day: v.day, label: v.label };
+    const row: Record<string, number | string | null> = { id: v.id, day: v.day, date: v.date ?? null, label: v.label };
     let total = 0;
     for (const p of visible) {
       const n = values?.[p] ?? 0;
@@ -225,6 +227,7 @@ export function VideoPlatformChart({
                     <div>
                       <p className="text-foreground/70">
                         {labels.day} {row.day}
+                        {row.date ? ` · ${row.date}` : ""}
                       </p>
                       <p className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{row.label}</p>
                     </div>

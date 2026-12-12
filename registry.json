@@ -347,7 +347,7 @@
       "name": "video-platform-chart",
       "type": "registry:component",
       "title": "Video Platform Chart",
-      "description": "Stacked bars of each video's views split by platform, ordered by challenge day, in brand colors. Switch between total views and views at 48 hours or 7 days old so new and old videos compare fairly; videos too young for the chosen age show a striped \"not yet\" bar, not zero. The tooltip names each platform's number and the total; legend chips hide platforms (legend, stack and tooltip share one order). Only the latest maxBars are shown, and bars keep a usable width with sideways scrolling. Clicking a bar calls onSelect. \"Show as table\" gives the same numbers as a table, with buttons when onSelect is set. Props: videos [{ id, label, day, views (per platform), viewsAt? { \"48h\"?, \"7d\"? } (per platform), ageHours? }], mode? (\"total\" | \"48h\" | \"7d\"), defaultMode? (\"total\"), onModeChange?, onSelect?(id), maxBars? (30), label? (screen-reader name, default \"Views by video\"; unique per page), chartClassName? (h-72), labels?, className?.",
+      "description": "Stacked bars of each video's views split by platform, ordered by challenge day, in brand colors. Switch between total views and views at 48 hours or 7 days old so new and old videos compare fairly; videos too young for the chosen age show a striped \"not yet\" bar, not zero. The tooltip names each platform's number and the total; legend chips hide platforms (legend, stack and tooltip share one order). Only the latest maxBars are shown, and bars keep a usable width with sideways scrolling. Clicking a bar calls onSelect. \"Show as table\" gives the same numbers as a table, with buttons when onSelect is set. Props: videos [{ id, label, day, date? (shown in the tooltip), views (per platform), viewsAt? { \"48h\"?, \"7d\"? } (per platform), ageHours? }], mode? (\"total\" | \"48h\" | \"7d\"), defaultMode? (\"total\"), onModeChange?, onSelect?(id), maxBars? (30), label? (screen-reader name, default \"Views by video\"; unique per page), chartClassName? (h-72), labels?, className?.",
       "dependencies": ["recharts@3.8.0"],
       "registryDependencies": [
         "chart",
@@ -542,10 +542,24 @@
       "categories": ["astrology", "profile"]
     },
     {
+      "name": "steady-pace",
+      "type": "registry:component",
+      "title": "Steady Pace",
+      "description": "Pure helpers for the steady pace to a goal, used by progress-chart. The pace stays flat on days off and carries on at the same slope after them. daysWorked(day, breaks?), steadyPace(day, { start, goal, totalDays, breaks? }), paceCorners(breaks?) (the days where the line turns). Breaks are { from, to } bands half a day either side of the days off.",
+      "files": [
+        {
+          "path": "registry/idavoll/components/steady-pace.ts",
+          "type": "registry:component",
+          "target": "components/idavoll/steady-pace.ts"
+        }
+      ],
+      "categories": ["goals", "data"]
+    },
+    {
       "name": "progress-chart",
       "type": "registry:component",
       "title": "Progress Chart",
-      "description": "Progress toward a challenge goal over time, for a home or audience page. Lines join across days with no data (connectNulls). Post dots sit on the line in their platform's color; hovering shows what was posted, clicking or pressing Enter calls onSelectPost, and a Posts switch hides them. The dashed steady-pace line runs from the start on day 1 to the goal on the last day in both zooms, and \"Steady pace today: 5.6K · You: 55\" is shown under the chart (emphasized when the line runs off the top). Zoom: \"How far you've come\" fits the data up to today; \"Whole challenge\" shows day 1 to the end and 0 to the goal. One combined line or one per platform. Days can be fractional (5.5 = noon on day 5); when the data spans under hourlyUnder days the axis shows hours. Choices can be remembered per chart. Props: combined? [{ day, value }] (default: platforms added up, each carrying its last value forward), platforms? [{ platform, data, label?, color? }], goal?, start? (default first combined value), totalDays? (90), today?, milestones?, posts? [{ id, platform, day, label }], onSelectPost?(post), valueLabel? (\"Followers\"), formatValue? (compact), zoom?/defaultZoom? (\"progress\" | \"challenge\", default \"progress\")/onZoomChange?, show?/defaultShow? (\"combined\" | \"platforms\")/onShowChange?, showPosts?/defaultShowPosts? (true)/onShowPostsChange?, storageKey? (remembers zoom, lines and posts in localStorage), hourlyUnder? (3), chartClassName? (h-80), labels?, className?.",
+      "description": "Progress toward a challenge goal over time, for a home or audience page. Lines join across days with no data (connectNulls). Post dots sit on the line in their platform's color; hovering shows what was posted, clicking or pressing Enter calls onSelectPost, and a Posts switch hides them. The dashed steady-pace line runs from the start on day 1 to the goal on the last day in both zooms, staying flat during breaks, and \"Steady pace today: 5.6K · You: 55\" is shown under the chart (emphasized when the line runs off the top). Zoom: \"How far you've come\" fits the data up to today; \"Whole challenge\" shows day 1 to the end and 0 to the goal. One combined line or one per platform. Days can be fractional (5.5 = noon on day 5); when the data spans under hourlyUnder days the axis shows hours. Choices can be remembered per chart. Props: combined? [{ day, value }] (default: platforms added up, each carrying its last value forward), platforms? [{ platform, data, label?, color? }], goal?, start? (default first combined value), totalDays? (90; days on the axis, days off included), today?, breaks? [{ from, to }] (striped; days 34 to 36 off are 33.5 to 36.5), formatDay?(day), formatDate?(day) (the real date, added to the tooltip), milestones?, posts? [{ id, platform, day, label }], onSelectPost?(post), valueLabel? (\"Followers\"), formatValue? (compact), zoom?/defaultZoom? (\"progress\" | \"challenge\", default \"progress\")/onZoomChange?, show?/defaultShow? (\"combined\" | \"platforms\")/onShowChange?, showPosts?/defaultShowPosts? (true)/onShowPostsChange?, storageKey? (remembers zoom, lines and posts in localStorage), hourlyUnder? (3), chartClassName? (h-80), labels?, className?.",
       "dependencies": ["recharts@3.8.0"],
       "registryDependencies": [
         "chart",
@@ -553,7 +567,8 @@
         "switch",
         "@idavoll/animated-number",
         "@idavoll/segmented-control",
-        "@idavoll/social-icon"
+        "@idavoll/social-icon",
+        "@idavoll/steady-pace"
       ],
       "files": [
         {

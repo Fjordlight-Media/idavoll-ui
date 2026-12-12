@@ -5,7 +5,11 @@ import { ProgressChart, type ProgressPost, type ProgressSeries } from "@/compone
 import { SOCIAL_ICONS } from "@/components/idavoll/social-icon";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-// Day 37 of a 90-day challenge, four platforms, with a few days of missing data.
+// Real day 37 of a 90-day challenge, four platforms, with a few days of missing data. Days
+// 21 to 23 were off, so it's challenge day 34 and the challenge runs to real day 93.
+const breakDays = [21, 22, 23];
+const dayName = (day: number) =>
+  breakDays.includes(day) ? "Day off" : `Day ${day - breakDays.filter((b) => b < day).length}`;
 let seed = 5;
 const random = () => {
   seed = (seed * 16807) % 2147483647;
@@ -14,9 +18,7 @@ const random = () => {
 const grow = (startAt: number, perDay: number, missing: number[]) =>
   Array.from({ length: 37 }, (_, i) => i + 1)
     .filter((day) => !missing.includes(day))
-    .map((day) => ({ day, value: Math.round(startAt + perDay * day * (0.8 + random() * 0.4) + day ** 1.6) }))
-    // A break between day 20 and 21: its numbers sit halfway.
-    .flatMap((p) => (p.day === 20 ? [p, { day: 20.5, value: p.value + 1 }] : [p]));
+    .map((day) => ({ day, value: Math.round(startAt + perDay * day * (0.8 + random() * 0.4) + day ** 1.6) }));
 
 const platforms: ProgressSeries[] = [
   { platform: "tiktok", data: grow(900, 95, [12, 13]) },
@@ -55,15 +57,20 @@ export default function ProgressChartDemo() {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Followers, day 37 of 90</CardTitle>
+          <CardTitle>Followers, day 34 of 90</CardTitle>
         </CardHeader>
         <CardContent>
           <ProgressChart
             platforms={platforms}
             goal={25000}
-            totalDays={90}
-            // One day off between day 20 and 21; its numbers sit inside the stripe.
-            breaks={[{ from: 20, to: 21 }]}
+            // 90 challenge days and 3 days off. The stripes cover the days off, every day keeps
+            // its place, and the pace line waits.
+            totalDays={93}
+            breaks={[{ from: 20.5, to: 23.5 }]}
+            formatDay={dayName}
+            formatDate={(day) =>
+              new Date(2026, 8, day).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+            }
             today={37}
             milestones={[5000, 10000, 20000]}
             posts={posts}
