@@ -138,6 +138,7 @@ export default function ContentCalendarDemo() {
         selected={selected}
         onSelect={setSelected}
         dayLabel={challengeLabel}
+        emptyDayLabel="Nothing planned"
         dayClassName={(date) => (challengeLabel(date) ? "bg-primary/5" : undefined)}
       />
       {view === "month" && (
