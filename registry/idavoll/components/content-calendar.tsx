@@ -232,8 +232,11 @@ export interface ContentCalendarProps {
   addLabel?: string;
   /** Name of the filter button and panel. Defaults to "Calendars". */
   filterLabel?: string;
-  /** Explains the dashed style of tentative events in a small key under the calendar, shown when one is in view. Defaults to "Scheduled". */
-  tentativeLabel?: string;
+  /**
+   * Explains the dashed style of tentative events in a small key under the calendar, shown
+   * when one is in view. Defaults to "Scheduled". Pass null for no key.
+   */
+  tentativeLabel?: string | null;
   /** Label for untimed items in the agenda's time column. Defaults to "All day". */
   allDayLabel?: string;
   /**
@@ -266,6 +269,8 @@ export interface ContentCalendarProps {
   defaultSelected?: string;
   /** Called when the viewer picks a day. Use it to show that day's details. */
   onSelect?: (date: string) => void;
+  /** Called when the viewer clicks a day itself (not the Today button), e.g. to open its details. */
+  onDayClick?: (date: string) => void;
   /** Today's date as "YYYY-MM-DD". Defaults to the viewer's today. */
   today?: string;
   /** 0 for Sunday, 1 for Monday. Defaults to 1. */
@@ -286,6 +291,11 @@ export interface ContentCalendarProps {
   agendaDays?: number;
   /** Shown in agenda view when the window has nothing. Defaults to "Nothing planned for these days." */
   emptyMessage?: ReactNode;
+  /**
+   * Lists every day of the agenda, with this text on days that have nothing, e.g.
+   * "Nothing planned". Without it the agenda skips empty days.
+   */
+  emptyDayLabel?: string;
   className?: string;
 }
 
@@ -525,7 +535,8 @@ function EventRow({
       style={tint(event)}
       className={cn(
         "flex w-full items-start gap-2 rounded-md border bg-card p-2 text-left text-xs",
-        onClick && "transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-ring",
+        onClick &&
+          "relative transition-colors hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-ring",
         item.events.every((e) => e.tentative) && "border-dashed bg-transparent",
       )}
     >
@@ -681,6 +692,7 @@ export function ContentCalendar({
   selected: selectedProp,
   defaultSelected,
   onSelect,
+  onDayClick,
   today: todayProp,
   weekStartsOn = 1,
   maxEvents = 3,
@@ -691,6 +703,7 @@ export function ContentCalendar({
   countLabel = defaultCount,
   agendaDays = 14,
   emptyMessage = "Nothing planned for these days.",
+  emptyDayLabel,
   className,
 }: ContentCalendarProps) {
   const headingId = useId();
@@ -733,6 +746,10 @@ export function ContentCalendar({
     // Picking a day already in the agenda window keeps the window where it is.
     if (!(view === "agenda" && inAgenda(key))) goTo(key);
     onSelect?.(key);
+  };
+  const clickDay = (key: string) => {
+    select(key);
+    onDayClick?.(key);
   };
   const setView = (next: CalendarView) => {
     setViewState(next);
@@ -1051,7 +1068,7 @@ export function ContentCalendar({
                           tabIndex={key === cursor ? 0 : -1}
                           aria-current={key === today ? "date" : undefined}
                           aria-pressed={isSelected}
-                          onClick={() => select(key)}
+                          onClick={() => clickDay(key)}
                           onKeyDown={(event) => onGridKeyDown(event, key)}
                           className={cn(
                             "cursor-pointer disabled:cursor-not-allowed flex size-full min-h-14 flex-col gap-1 p-1 text-left transition-colors hover:bg-muted/60 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 @lg:min-h-24 @lg:p-1.5",
@@ -1176,6 +1193,7 @@ export function ContentCalendar({
             aria-labelledby={headingId}
             className={cn("grid gap-2 @3xl:grid-cols-7 @3xl:gap-1.5", fillHeight && "@3xl:h-full")}
           >
+            {/* The date button's ::after covers the whole day, so a click anywhere but on an event picks it. */}
             {weekDays.map((key) => {
               const dayEvents = byDay.get(key) ?? [];
               const dayMarkers = markersByDay.get(key) ?? [];
@@ -1185,7 +1203,7 @@ export function ContentCalendar({
                   key={key}
                   className={cn(
                     // At least as tall as a month cell, so switching views doesn't shrink the days.
-                    "grid min-h-24 min-w-0 content-start gap-1.5 rounded-lg border p-1.5 @md:grid-cols-[8rem_1fr] @3xl:min-h-64 @3xl:grid-cols-1",
+                    "relative grid min-h-24 min-w-0 content-start gap-1.5 rounded-lg border p-1.5 @md:grid-cols-[8rem_1fr] @3xl:min-h-64 @3xl:grid-cols-1",
                     isSelected && "border-primary/40 bg-primary/5",
                     dayClassName?.(key),
                   )}
@@ -1195,8 +1213,8 @@ export function ContentCalendar({
                     data-date={key}
                     aria-current={key === today ? "date" : undefined}
                     aria-pressed={isSelected}
-                    onClick={() => select(key)}
-                    className="cursor-pointer disabled:cursor-not-allowed flex w-full flex-wrap items-center justify-between gap-x-1 self-start rounded-md p-1 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+                    onClick={() => clickDay(key)}
+                    className="after:absolute after:inset-0 after:content-[''] cursor-pointer disabled:cursor-not-allowed flex w-full flex-wrap items-center justify-between gap-x-1 self-start rounded-md p-1 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     {dayHeader(key, true)}
                   </button>
@@ -1229,18 +1247,19 @@ export function ContentCalendar({
 
         {view === "agenda" &&
           (() => {
-            const days = agendaWindow.filter((key) => byDay.has(key) || markersByDay.has(key));
+            const days = agendaWindow.filter((key) => emptyDayLabel || byDay.has(key) || markersByDay.has(key));
             if (!days.length)
               return <p className="rounded-lg border p-6 text-center text-foreground/70">{emptyMessage}</p>;
             return (
               <ol aria-labelledby={headingId} className="divide-y rounded-lg border">
                 {days.map((key) => {
                   const isSelected = key === selected;
+                  const empty = !byDay.has(key) && !markersByDay.has(key);
                   return (
                     <li
                       key={key}
                       className={cn(
-                        "grid gap-2 p-2 @md:grid-cols-[9rem_1fr] @md:gap-4",
+                        "relative grid gap-2 p-2 @md:grid-cols-[9rem_1fr] @md:gap-4",
                         isSelected && "bg-primary/5",
                         dayClassName?.(key),
                       )}
@@ -1250,40 +1269,54 @@ export function ContentCalendar({
                         data-date={key}
                         aria-current={key === today ? "date" : undefined}
                         aria-pressed={isSelected}
-                        onClick={() => select(key)}
-                        className="cursor-pointer disabled:cursor-not-allowed flex items-center gap-2 self-start rounded-md p-1 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+                        onClick={() => clickDay(key)}
+                        className={cn(
+                          "after:absolute after:inset-0 after:content-[''] cursor-pointer disabled:cursor-not-allowed flex items-center gap-2 self-start rounded-md p-1 text-left hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring",
+                          empty && "col-span-full",
+                        )}
                       >
-                        {dayHeader(key, true)}
+                        <span className={cn("flex items-center gap-2", empty && "@md:w-35")}>
+                          {dayHeader(key, true)}
+                        </span>
+                        {/* On an empty day the whole row is the button. */}
+                        {empty && (
+                          <span className="ml-auto text-foreground/70 text-xs @md:ml-0 @md:pl-21">
+                            <span className="sr-only">, </span>
+                            {emptyDayLabel}
+                          </span>
+                        )}
                       </button>
                       {/* One column in time order, times on the left, so the day reads top to bottom. */}
-                      <ul className="min-w-0 space-y-1.5">
-                        {[
-                          ...(markersByDay.get(key) ?? []).map((m) => ({ kind: "marker" as const, time: m.time, m })),
-                          ...combineEvents(byDay.get(key) ?? []).map((c) => ({
-                            kind: "event" as const,
-                            time: c.lead.time,
-                            c,
-                          })),
-                        ]
-                          .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""))
-                          .map((item) => (
-                            <li
-                              key={item.kind === "event" ? item.c.lead.id : `${item.m.name}${item.m.time}`}
-                              className="flex items-start gap-3"
-                            >
-                              <span className="w-16 shrink-0 pt-2 text-right text-foreground/70 text-xs tabular-nums">
-                                {item.time ? formatTime(item.time) : allDayLabel}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                {item.kind === "event" ? (
-                                  <EventRow item={item.c} formatTime={formatTime} onClick={onEventClick} hideTime />
-                                ) : (
-                                  <MarkerTag marker={item.m} className="py-1.5 text-sm" />
-                                )}
-                              </div>
-                            </li>
-                          ))}
-                      </ul>
+                      {!empty && (
+                        <ul className="min-w-0 space-y-1.5">
+                          {[
+                            ...(markersByDay.get(key) ?? []).map((m) => ({ kind: "marker" as const, time: m.time, m })),
+                            ...combineEvents(byDay.get(key) ?? []).map((c) => ({
+                              kind: "event" as const,
+                              time: c.lead.time,
+                              c,
+                            })),
+                          ]
+                            .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""))
+                            .map((item) => (
+                              <li
+                                key={item.kind === "event" ? item.c.lead.id : `${item.m.name}${item.m.time}`}
+                                className="flex items-start gap-3"
+                              >
+                                <span className="w-16 shrink-0 pt-2 text-right text-foreground/70 text-xs tabular-nums">
+                                  {item.time ? formatTime(item.time) : allDayLabel}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  {item.kind === "event" ? (
+                                    <EventRow item={item.c} formatTime={formatTime} onClick={onEventClick} hideTime />
+                                  ) : (
+                                    <MarkerTag marker={item.m} className="py-1.5 text-sm" />
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                        </ul>
+                      )}
                     </li>
                   );
                 })}
@@ -1291,7 +1324,7 @@ export function ContentCalendar({
             );
           })()}
       </div>
-      {hasTentative && (
+      {hasTentative && tentativeLabel && (
         <p className="flex items-center gap-2 text-foreground/70 text-xs">
           {/* Narrow months show tentative events as faded dots, everything else as dashed outlines. */}
           {view === "month" && (
